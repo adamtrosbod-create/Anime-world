@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Anime Kingdom | مملكة الأنمي</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --p: #bc13fe; --b: #4632ff; 
+            --bg: #f5f7f8; 
+            --card: #ffffff;
+            --text: #1a1a1a;
+            --grad: linear-gradient(45deg, var(--p), var(--b));
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; outline: none; -webkit-tap-highlight-color: transparent; }
+        body { background: var(--bg); color: var(--text); font-family: sans-serif; height: 100vh; overflow: hidden; }
+        
+        /* زر اليوتيوب العلوي */
+        .yt-btn {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            z-index: 5001;
+            width: 45px;
+            height: 45px;
+            background: var(--grad);
+            border: 2px solid #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            font-size: 20px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(188, 19, 254, 0.7); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(188, 19, 254, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(188, 19, 254, 0); }
+        }
+
+        .page { display: none; height: 100vh; flex-direction: column; padding-bottom: 80px; }
+        .page.active { display: flex !important; }
+        
+        header { height: 60px; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; justify-content: center; position: sticky; top: 0; z-index: 100; }
+        header b { color: var(--p); font-size: 20px; font-weight: bold; }
+
+        .feed { flex: 1; overflow-y: auto; padding: 12px; }
+        
+        /* إطار المنشور الملون */
+        .post { 
+            background: var(--card); 
+            border-radius: 25px; 
+            margin-bottom: 25px; 
+            border: 3px solid transparent;
+            background-image: linear-gradient(white, white), var(--grad);
+            background-origin: border-box;
+            background-clip: content-box, border-box;
+            overflow: hidden; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); 
+        }
+
+        .post-h { padding: 12px; display: flex; align-items: center; gap: 10px; }
+        .post-h img { width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--p); object-fit: cover; }
+        .post-m { width: 100%; display: block; max-height: 400px; object-fit: contain; background: #000; }
+        
+        .btn-round { 
+            width: 45px; height: 45px; border-radius: 50%; border: none; 
+            background: var(--grad); color: #fff; display: flex; 
+            align-items: center; justify-content: center; cursor: pointer;
+            box-shadow: 0 4px 10px rgba(188, 19, 254, 0.3);
+        }
+        .btn-act { background: none; border: none; color: #555; cursor: pointer; display: flex; align-items: center; gap: 5px; font-weight: bold; padding: 5px 10px; }
+
+        .c-section { background: #fafafa; border-top: 1px solid #eee; padding: 15px; display: none; }
+        .c-list { max-height: 150px; overflow-y: auto; margin-bottom: 10px; }
+        .c-item { font-size: 13px; margin-bottom: 8px; padding: 8px; background: #fff; border-radius: 10px; border: 1px solid #f0f0f0; }
+        .c-item b { color: var(--p); margin-left: 5px; }
+
+        .chat-msg { display: flex; gap: 10px; margin-bottom: 15px; max-width: 85%; }
+        .chat-msg img { width: 35px; height: 35px; border-radius: 50%; }
+        .msg-c { background: #e9ecef; padding: 12px; border-radius: 18px 18px 0 18px; font-size: 14px; color: #333; }
+        .my-msg { align-self: flex-end; flex-direction: row-reverse; }
+        .my-msg .msg-c { background: var(--grad); color: #fff; border-radius: 18px 18px 18px 0; }
+
+        nav { position: fixed; bottom: 0; width: 100%; height: 75px; background: #fff; border-top: 1px solid #eee; display: flex; align-items: center; z-index: 1000; }
+        .tab { color: #999; text-align: center; flex: 1; font-size: 11px; cursor: pointer; font-weight: bold; }
+        .tab.on { color: var(--p); }
+        .tab i { font-size: 24px; display: block; margin-bottom: 2px; }
+
+        .inp { width: 100%; padding: 15px; background: #f0f2f5; border: 1px solid #ddd; color: #333; border-radius: 15px; }
+        
+        #gate, #up-overlay { position: fixed; inset: 0; background: #fff; z-index: 5000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        #up-overlay { background: rgba(255,255,255,0.95); z-index: 2000; display: none; }
+        .card-ui { background: #fff; border-radius: 30px; width: 100%; max-width: 400px; text-align: center; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body>
+
+    <a href="https://www.youtube.com/@EnoSkey-q2n" target="_blank" class="yt-btn">📹</a>
+
+    <div id="gate">
+        <div class="card-ui">
+            <h1 style="color: var(--p); margin-bottom: 10px;">عالم الأوتاكو</h1>
+            <div onclick="document.getElementById('pfp-inp').click()" style="width:100px; height:100px; border-radius:50%; background:#f0f0f0; border:2px dashed var(--p); margin:20px auto; display:flex; align-items:center; justify-content:center; overflow:hidden; cursor:pointer;">
+                <img id="pfp-pre" style="width:100%; height:100%; object-fit:cover; display:none;">
+                <span id="pfp-icon">📷</span>
+            </div>
+            <input type="file" id="pfp-inp" hidden accept="image/*">
+            <input type="text" id="nick-name" class="inp" placeholder="اسمك المستعار">
+            <button class="inp" style="background:var(--grad); border:none; color:#fff; font-weight:bold; margin-top:20px;" onclick="saveUser()">ابدأ الرحلة ⚔️</button>
+        </div>
+    </div>
+
+    <div id="p-home" class="page active">
+        <header><b>المنشورات 🏯</b></header>
+        <div id="f-all" class="feed"></div>
+    </div>
+
+    <div id="p-chat" class="page">
+        <header><b>الدردشة 💬</b></header>
+        <div id="chat-f" class="feed" style="display:flex; flex-direction:column;"></div>
+        <div style="padding:15px; display:flex; gap:10px; background:#fff; border-top:1px solid #eee;">
+            <input type="text" id="msg-inp" class="inp" placeholder="اكتب رسالتك...">
+            <button onclick="sendMsg()" class="btn-round">></button>
+        </div>
+    </div>
+
+    <div id="p-prof" class="page">
+        <header><b>ملفي الشخصي 👤</b></header>
+        <div style="text-align:center; padding:30px;">
+            <img id="my-img" src="" style="width:90px; height:90px; border-radius:50%; border:3px solid var(--p); padding:3px; background:#fff;">
+            <h2 id="my-name" style="margin-top:10px; color:#333;"></h2>
+            <div style="margin-top:10px; font-weight:bold; color: var(--b);">⭐ النقاط: <span id="total-likes">0</span></div>
+            <button onclick="localStorage.clear(); location.reload();" style="margin-top:15px; color:#999; border:none; background:none; font-size:12px;">تسجيل الخروج</button>
+        </div>
+        <div id="f-me" class="feed"></div>
+    </div>
+
+    <div id="up-overlay">
+        <div class="card-ui">
+            <div id="up-pre" style="width:100%; height:200px; background:#f8f9fa; border-radius:20px; overflow:hidden; border:1px solid #eee;"></div>
+            <textarea id="up-txt" class="inp" style="height:80px; margin-top:15px;" placeholder="ماذا يدور في ذهنك؟"></textarea>
+            <button id="up-btn" class="inp" style="background:var(--grad); color:#fff; border:none; font-weight:bold; margin-top:15px;" onclick="publish()">نشر الآن 🔥</button>
+            <button onclick="closeUp()" style="margin-top:10px; color:#777; border:none; background:none;">إلغاء</button>
+        </div>
+    </div>
+
+    <nav>
+        <div class="tab on" onclick="nav('p-home', this)"><i>🏠</i>الرئيسية</div>
+        <div class="tab" onclick="nav('p-chat', this)"><i>💬</i>الدردشة</div>
+        <div class="tab"><button onclick="document.getElementById('post-file').click()" class="btn-round" style="margin: 0 auto 5px;">+</button>نشر</div>
+        <div class="tab" onclick="nav('p-prof', this)"><i>👤</i>حسابي</div>
+    </nav>
+
+    <input type="file" id="post-file" hidden accept="image/*,video/*" onchange="handlePostFile(this)">
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyAWN0UFdG1OeBAQ6d2IhMX4U4HduG-AiFU",
+            authDomain: "anime-kingdom-1d5ad.firebaseapp.com",
+            projectId: "anime-kingdom-1d5ad",
+            storageBucket: "anime-kingdom-1d5ad.firebasestorage.app",
+            messagingSenderId: "494305879884",
+            appId: "1:494305879884:web:7a6df06260bc17751911e9"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let user = JSON.parse(localStorage.getItem('anime_user_v10'));
+
+        document.getElementById('pfp-inp').onchange = (e) => {
+            const r = new FileReader();
+            r.onload = (ev) => {
+                document.getElementById('pfp-pre').src = ev.target.result;
+                document.getElementById('pfp-pre').style.display = 'block';
+                document.getElementById('pfp-icon').style.display = 'none';
+            };
+            r.readAsDataURL(e.target.files[0]);
+        };
+
+        function saveUser() {
+            const n = document.getElementById('nick-name').value.trim();
+            const i = document.getElementById('pfp-pre').src;
+            if(!n || !i) return alert("أكمل بياناتك!");
+            user = { name: n, img: i };
+            localStorage.setItem('anime_user_v10', JSON.stringify(user));
+            location.reload();
+        }
+
+        window.onload = () => {
+            if(user) {
+                document.getElementById('gate').style.display = 'none';
+                document.getElementById('my-name').innerText = user.name;
+                document.getElementById('my-img').src = user.img;
+                sync();
+            }
+        };
+
+        function nav(id, el) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
+            if(el) el.classList.add('on');
+        }
+
+        let tempFile = null;
+        function handlePostFile(input) {
+            const file = input.files[0]; if(!file) return;
+            const r = new FileReader();
+            r.onload = (e) => {
+                tempFile = { data: e.target.result, type: file.type };
+                document.getElementById('up-pre').innerHTML = file.type.startsWith('video') ? 
+                    `<video src="${e.target.result}" autoplay muted loop style="width:100%; height:100%; object-fit:cover;"></video>` : 
+                    `<img src="${e.target.result}" style="width:100%; height:100%; object-fit:cover;">`;
+                document.getElementById('up-overlay').style.display = 'flex';
+            };
+            r.readAsDataURL(file);
+        }
+
+        async function publish() {
+            if(!tempFile) return;
+            const btn = document.getElementById('up-btn'); btn.disabled = true;
+            try {
+                await db.collection("posts").add({
+                    uName: user.name, uImg: user.img,
+                    txt: document.getElementById('up-txt').value,
+                    url: tempFile.data, type: tempFile.type, likes: 0,
+                    time: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                closeUp(); tempFile = null;
+                document.getElementById('up-txt').value = "";
+            } catch(e) { alert("خطأ!"); }
+            btn.disabled = false;
+        }
+
+        function closeUp() { document.getElementById('up-overlay').style.display = 'none'; }
+
+        function sync() {
+            db.collection("posts").orderBy("time", "desc").onSnapshot(snap => {
+                const fa = document.getElementById('f-all'), fm = document.getElementById('f-me');
+                let lCount = 0; fa.innerHTML = ""; fm.innerHTML = "";
+                snap.forEach(doc => {
+                    const p = doc.data(); const id = doc.id;
+                    const mediaTag = (p.type && p.type.startsWith('video')) 
+                        ? `<video src="${p.url}" class="post-m" controls></video>` 
+                        : `<img src="${p.url}" class="post-m">`;
+
+                    const h = `
+                        <div class="post">
+                            <div class="post-h"><img src="${p.uImg}"><b>${p.uName}</b></div>
+                            <div style="padding:0 15px 10px; color:#444;">${p.txt}</div>
+                            ${mediaTag}
+                            <div class="post-f">
+                                <button class="btn-act" onclick="doLike('${id}')">❤️ ${p.likes || 0}</button>
+                                <button class="btn-act" onclick="toggleComments('${id}')">💬 تعليق</button>
+                            </div>
+                            <div id="cb-${id}" class="c-section">
+                                <div id="cl-${id}" class="c-list"></div>
+                                <div style="display:flex; gap:10px;">
+                                    <input type="text" id="ci-${id}" class="inp" style="padding:10px; font-size:12px;" placeholder="أضف تعليقك...">
+                                    <button class="btn-round" style="width:35px; height:35px;" onclick="addComment('${id}')">+</button>
+                                </div>
+                            </div>
+                        </div>`;
+                    fa.innerHTML += h;
+                    if(p.uName === user.name) { fm.innerHTML += h; lCount += (p.likes || 0); }
+                });
+                document.getElementById('total-likes').innerText = lCount;
+            });
+
+            db.collection("chat").orderBy("time", "asc").onSnapshot(snap => {
+                const cf = document.getElementById('chat-f'); cf.innerHTML = "";
+                snap.forEach(doc => {
+                    const m = doc.data(); const isMe = m.name === user.name;
+                    cf.innerHTML += `<div class="chat-msg ${isMe ? 'my-msg' : ''}"><img src="${m.img}"><div class="msg-c">${m.text}</div></div>`;
+                });
+                cf.scrollTop = cf.scrollHeight;
+            });
+        }
+
+        async function doLike(id) {
+            await db.collection("posts").doc(id).update({ likes: firebase.firestore.FieldValue.increment(1) });
+        }
+
+        function toggleComments(id) {
+            const box = document.getElementById(`cb-${id}`);
+            box.style.display = box.style.display === 'block' ? 'none' : 'block';
+            if(box.style.display === 'block') {
+                db.collection("posts").doc(id).collection("comments").orderBy("time","asc").onSnapshot(snap => {
+                    const list = document.getElementById(`cl-${id}`); list.innerHTML = "";
+                    snap.forEach(d => {
+                        list.innerHTML += `<div class="c-item"><b>${d.data().uName}:</b> ${d.data().text}</div>`;
+                    });
+                });
+            }
+        }
+
+        async function addComment(id) {
+            const inp = document.getElementById(`ci-${id}`); if(!inp.value.trim()) return;
+            await db.collection("posts").doc(id).collection("comments").add({
+                uName: user.name, text: inp.value, time: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            inp.value = "";
+        }
+
+        async function sendMsg() {
+            const i = document.getElementById('msg-inp'); if(!i.value.trim()) return;
+            await db.collection("chat").add({ name: user.name, img: user.img, text: i.value, time: firebase.firestore.FieldValue.serverTimestamp() });
+            i.value = "";
+        }
+    </script>
+</body>
+</html>
